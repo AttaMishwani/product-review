@@ -1,0 +1,277 @@
+
+{% assign reviews_data = product.metafields.reviews.data.value %}
+<script id="rw-data" type="application/json">{"reviews":[],"summary":{"total":0,"average":0}}</script>
+
+<div id="rw-widget" data-product-id="{{ product.id }}">
+
+  <!-- Leave a Review Form -->
+  <div class="rw-form-box">
+    <div class="rw-form-title">⭐ Leave a Review</div>
+    <div class="rw-form-grid">
+      <div class="rw-field">
+        <label class="rw-label">Your Rating <span class="rw-req">*</span></label>
+        <div class="rw-stars-input" id="rw-stars-input">
+          <span class="rw-star-btn" data-value="1">★</span>
+          <span class="rw-star-btn" data-value="2">★</span>
+          <span class="rw-star-btn" data-value="3">★</span>
+          <span class="rw-star-btn" data-value="4">★</span>
+          <span class="rw-star-btn" data-value="5">★</span>
+        </div>
+        <p class="rw-star-hint">Click on a star to rate</p> 
+        <input type="hidden" id="rw-rating" value="0" />
+      </div>
+      <div class="rw-field">
+        <label class="rw-label">Your Review <span class="rw-req">*</span></label>
+        <textarea id="rw-body" class="rw-textarea" placeholder="Write your review here..." maxlength="500"></textarea>
+        <p class="rw-char-count"><span id="rw-char-num">0</span>/500 characters</p>
+        <label class="rw-label">Your Name <span class="rw-req">*</span></label>
+      <input type="text" id="rw-author" class="rw-input" placeholder="Your name" />
+      </div>
+    </div>
+    {% comment %} <div class="rw-field">
+      <label class="rw-label">Your Name <span class="rw-req">*</span></label>
+      <input type="text" id="rw-author" class="rw-input" placeholder="Your name" />
+    </div> {% endcomment %}
+    <div class="rw-form-footer">
+      <button id="rw-submit-btn" class="rw-submit-btn">Submit Review</button>
+    </div>
+    <p id="rw-error" class="rw-error" style="display:none"></p>
+    <p id="rw-success" class="rw-success" style="display:none">✅ Review submitted! It will appear after approval.</p>
+  </div>
+
+  <!-- Reviews List -->
+  <div class="rw-reviews-section">
+    <div class="rw-reviews-header">
+      <h3 class="rw-reviews-title">Customer Reviews (<span id="rw-total">0</span>)</h3>
+      <div class="rw-avg-wrap">
+        Average Rating:
+        <span class="rw-avg-stars" id="rw-avg-stars"></span>
+        <strong id="rw-avg-score">0</strong>
+      </div>
+    </div>
+    <div id="rw-list"></div>
+    <p id="rw-empty" class="rw-empty">No reviews yet. Be the first!</p>
+  </div>
+
+</div>
+
+<script id="rw-data" type="application/json">
+  {{ reviews_data | default: default_data }}
+</script>
+
+<script>
+(function () {
+  // ── Data ──────────────────────────────────────────
+  const raw   = document.getElementById('rw-data').textContent;
+  const store = JSON.parse(raw);
+  const approved = (store.reviews || []).filter(r => r.status === 'approved');
+
+  // ── Star helpers ──────────────────────────────────
+  function starsHTML(rating) {
+    let html = '';
+    for (let i = 1; i <= 5; i++) {
+      html += `<span class="rw-star ${i <= rating ? 'filled' : ''}"">★</span>`;
+    }
+    return html;
+  }
+
+  // ── Render summary ────────────────────────────────
+  const total = approved.length;
+  const avg   = total ? (approved.reduce((s, r) => s + r.rating, 0) / total).toFixed(1) : 0;
+  document.getElementById('rw-total').textContent     = total;
+  document.getElementById('rw-avg-score').textContent = avg;
+  document.getElementById('rw-avg-stars').innerHTML   = starsHTML(Math.round(avg));
+  document.getElementById('rw-empty').style.display   = total ? 'none' : 'block';
+
+  // ── Render review cards ───────────────────────────
+  const list = document.getElementById('rw-list');
+  approved.forEach(r => {
+    const initials = r.author.trim().charAt(0).toUpperCase();
+    const date     = new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    list.innerHTML += `
+      <div class="rw-card">
+        <div class="rw-card-left">
+          <div class="rw-avatar">${initials}</div>
+        </div>
+        <div class="rw-card-body">
+          <div class="rw-card-top">
+            <div>
+              <strong class="rw-card-author">${r.author}</strong>
+            </div>
+            <span class="rw-card-date">${date}</span>
+          </div>
+          <div class="rw-card-stars">${starsHTML(r.rating)}</div>
+          <p class="rw-card-text">${r.body}</p>
+        </div>
+      </div>
+    `;
+  });
+
+  // ── Star input ────────────────────────────────────
+  let selectedRating = 0;
+  const starBtns = document.querySelectorAll('.rw-star-btn');
+
+  starBtns.forEach(btn => {
+    btn.addEventListener('mouseover', () => highlightStars(+btn.dataset.value));
+    btn.addEventListener('mouseleave', () => highlightStars(selectedRating));
+    btn.addEventListener('click', () => {
+      selectedRating = +btn.dataset.value;
+      document.getElementById('rw-rating').value = selectedRating;
+      highlightStars(selectedRating);
+    });
+  });
+
+  function highlightStars(n) {
+    starBtns.forEach(btn => {
+      btn.classList.toggle('active', +btn.dataset.value <= n);
+    });
+  }
+
+  // ── Char counter ──────────────────────────────────
+  document.getElementById('rw-body').addEventListener('input', function () {
+    document.getElementById('rw-char-num').textContent = this.value.length;
+  });
+
+  // ── Submit ────────────────────────────────────────
+  document.getElementById('rw-submit-btn').addEventListener('click', async function () {
+    const rating = +document.getElementById('rw-rating').value;
+    const author = document.getElementById('rw-author').value.trim();
+    const body   = document.getElementById('rw-body').value.trim();
+    const errEl  = document.getElementById('rw-error');
+    const okEl   = document.getElementById('rw-success');
+
+    errEl.style.display = 'none';
+    okEl.style.display  = 'none';
+
+    if (!rating) { errEl.textContent = 'Please select a star rating.'; errEl.style.display = 'block'; return; }
+    if (!author) { errEl.textContent = 'Please enter your name.';      errEl.style.display = 'block'; return; }
+    if (!body)   { errEl.textContent = 'Please write your review.';    errEl.style.display = 'block'; return; }
+
+    this.disabled    = true;
+    this.textContent = 'Submitting…';
+
+    try { 
+      const res = await fetch('/apps/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: document.getElementById('rw-widget').dataset.productId,
+          rating, author, body
+        })
+      });
+      if (res.ok) {
+        okEl.style.display = 'block';
+        document.getElementById('rw-author').value = '';
+        document.getElementById('rw-body').value   = '';
+        document.getElementById('rw-char-num').textContent = '0';
+        selectedRating = 0;
+        highlightStars(0);
+        document.getElementById('rw-rating').value = 0;
+      } else {
+        errEl.textContent = 'Something went wrong. Please try again.';
+        errEl.style.display = 'block';
+      }
+    } catch {
+      errEl.textContent = 'Network error. Please try again.';
+      errEl.style.display = 'block';
+    } finally {
+      this.disabled    = false;
+      this.textContent = 'Submit Review';
+    }
+  });
+})();
+</script>
+
+<style>
+  #rw-widget {
+    font-family: var(--font-body-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif) !important;
+    font-size: 16px !important;
+    max-width: 100%;
+    margin: 3rem auto;
+    color: #1a1a1a;
+  }
+
+  #rw-widget .rw-form-box { border: 1px solid #e5e7eb; border-radius: 12px; padding: 2rem; margin-bottom: 2.5rem; }
+  #rw-widget .rw-form-title { 
+  font-size: 3rem !important; 
+  font-weight: 700; 
+  margin: 0 0 1.75rem;
+  font-family: var(--font-body-family) !important;
+  letter-spacing: normal !important;
+}
+  #rw-widget .rw-form-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 2rem; margin-bottom: 1.25rem; font-size: 18px !important; }
+  @media (max-width: 600px) { #rw-widget .rw-form-grid { grid-template-columns: 1fr; } }
+
+  #rw-widget .rw-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 1.25rem; }
+  #rw-widget .rw-label { font-size: 1.2rem !important; font-weight: 600; }
+  #rw-widget .rw-req { color: #dc2626; }
+
+  #rw-widget .rw-stars-input { display: flex; gap: 6px; margin-top: 4px; }
+  #rw-widget .rw-star-btn { font-size: 3rem !important; cursor: pointer; color: #d1d5db; transition: color .1s; line-height: 1; }
+  #rw-widget .rw-star-btn.active { color: #f59e0b; }
+  #rw-widget .rw-star-hint { font-size: 1.1rem; color: #9ca3af; margin: 4px 0 0; }
+
+  #rw-widget .rw-input,
+  #rw-widget .rw-textarea {
+    border: 1px solid #d1d5db !important;
+    border-radius: 8px !important;
+    padding: .75rem 1rem !important;
+    font-size: 1.2rem !important;
+    font-family: inherit !important;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+    transition: border-color .15s;
+  }
+  #rw-widget .rw-input:focus,
+  #rw-widget .rw-textarea:focus { border-color: #6366f1 !important; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+  #rw-widget .rw-textarea { resize: vertical; min-height: 130px; }
+  #rw-widget .rw-char-count { font-size: 1rem; color: #9ca3af; margin: 4px 0 0; text-align: right; }
+
+  #rw-widget .rw-form-footer { display: flex; justify-content: flex-end; margin-top: 1rem; }
+  #rw-widget .rw-submit-btn {
+    background: #111827 !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: .75rem 2rem !important;
+    font-size: 1.2rem !important;
+    font-weight: 600;
+    font-family: inherit;
+    letter-spacing: 0.05em !important;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  #rw-widget .rw-submit-btn:hover { background: #374151 !important; }
+  #rw-widget .rw-submit-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+  #rw-widget .rw-error { color: #dc2626; font-size: 1.1rem; margin-top: .75rem; }
+  #rw-widget .rw-success { color: #059669; font-size: 1.1rem; margin-top: .75rem; }
+
+  #rw-widget .rw-reviews-section { margin-top: 1rem; }
+  #rw-widget .rw-reviews-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid #e5e7eb; }
+  #rw-widget .rw-reviews-title { font-size: 1.4rem !important; font-weight: 700; margin: 0; }
+  #rw-widget .rw-avg-wrap { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; }
+
+  #rw-widget .rw-star { color: #d1d5db; font-size: 1.1rem; }
+  #rw-widget .rw-star.filled { color: #f59e0b; }
+
+  #rw-widget .rw-card { display: flex; gap: 1rem; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.25rem 1.5rem; margin-bottom: 1rem; }
+  #rw-widget .rw-avatar { width: 44px; height: 44px; border-radius: 50%; background: #e5e7eb; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; color: #374151; flex-shrink: 0; }
+  #rw-widget .rw-card-body { flex: 1; }
+  #rw-widget .rw-card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+  #rw-widget .rw-card-author { font-size: 1.2rem !important; font-weight: 600; }
+  #rw-widget .rw-card-date { font-size: .85rem; color: #9ca3af; }
+  #rw-widget .rw-card-stars { margin-bottom: 8px; }
+  #rw-widget .rw-card-text { font-size: 1.05rem !important; color: #374151; margin: 0; line-height: 1.7; }
+
+  #rw-widget .rw-empty { color: #9ca3af; text-align: center; padding: 3rem 0; font-size: 1.1rem; }
+</style>
+
+{% schema %}
+{
+  "name": "Product Reviews",
+  "target": "section",
+  "settings": []
+}
+{% endschema %}

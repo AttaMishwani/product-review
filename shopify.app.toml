@@ -1,0 +1,33 @@
+client_id = "e82d68e86bd2550fe8a97306c0465445"
+application_url = "https://example.com"
+embedded = true
+name = "product-review"
+
+
+[access_scopes]
+scopes = "write_products,read_products,write_metaobjects,write_metaobject_definitions,read_metaobjects"
+
+
+
+[app_proxy]
+url = "https://example.com/api/reviews"
+subpath = "reviews"
+prefix = "apps"
+
+[webhooks]
+api_version = "2026-07"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+[auth]
+redirect_urls = [ "https://example.com/api/auth" ]
+
+[build]
+include_config_on_deploy = true
+automatically_update_urls_on_dev = true
